@@ -1,0 +1,9 @@
+venv/
+.venv/
+frontend/
+outputs/
+models_cache/
+*.db
+*.mp4
+*.wav
+__pycache__/

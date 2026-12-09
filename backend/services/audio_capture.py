@@ -2,7 +2,10 @@ import queue
 import threading
 from typing import List, Dict, Optional
 import numpy as np
-import sounddevice as sd
+try:
+    import sounddevice as sd
+except Exception:
+    sd = None
 from loguru import logger
 from backend.config import settings
 

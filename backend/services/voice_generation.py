@@ -8,7 +8,10 @@ import time
 from typing import Dict, Optional, Tuple
 import librosa
 import numpy as np
-import sounddevice as sd
+try:
+    import sounddevice as sd
+except Exception:
+    sd = None
 import soundfile as sf
 import torch
 from pydub import AudioSegment
