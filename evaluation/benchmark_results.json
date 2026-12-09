@@ -1,0 +1,72 @@
+{
+  "hardware": "Apple MacBook Air (M2, MPS + CPU int8)",
+  "avg_english_wer": 0.1026,
+  "avg_asr_ms": 2815.3,
+  "avg_nmt_ms": 6107.6,
+  "avg_emotion_ms": 1882.7,
+  "avg_xtts_cosine_similarity": 0.3645,
+  "dubbing_speakers_detected": 2,
+  "dubbing_avg_av_sync_error_ms": 317.9,
+  "turns": [
+    {
+      "pair": "EN -> HI",
+      "source_text": "Good morning everyone, today we are demonstrating real time cross lingual voice cloning.",
+      "asr_text": "Good morning, everyone. Today we are demonstrating real-time cross-lingual voice cloning.",
+      "translated_text": "सुप्रभात, सभी. आज हम वास्तविक समय में क्रॉस-भाषाई आवाज क्लोनिंग का प्रदर्शन कर रहे हैं।",
+      "wer": 0.3077,
+      "detected_emotion": "angry (mixed w/ excited)",
+      "tts_engine": "xtts_v2_cloned",
+      "speaker_similarity": 0.307,
+      "asr_ms": 2811.2,
+      "nmt_ms": 2058.6,
+      "emotion_ms": 484.8,
+      "tts_ms": 40428.1,
+      "total_ms": 45782.7
+    },
+    {
+      "pair": "EN -> PA",
+      "source_text": "How are you doing today? The weather in Punjab is very pleasant.",
+      "asr_text": "How are you doing today? The weather in Punjab is very pleasant.",
+      "translated_text": "ਅੱਜ ਅਸੀਂ ਰੀਅਲ ਟਾਈਮ ਵਿੱਚ ਅੰਤਰ-ਭਾਸ਼ਾਈ ਆਵਾਜ਼ ਕਲੋਨਿੰਗ ਦਾ ਪ੍ਰਦਰਸ਼ਨ ਕਰ ਰਹੇ ਹਾਂ। ਤੁਸੀਂ ਅੱਜ ਕਿਵੇਂ ਹੋ? ਪੰਜਾਬ ਵਿੱਚ ਮੌਸਮ ਬਹੁਤ ਸੁਹਾਵਣਾ ਹੈ।",
+      "wer": 0.0,
+      "detected_emotion": "angry (mixed w/ excited)",
+      "tts_engine": "offline_mms",
+      "speaker_similarity": 0.0298,
+      "asr_ms": 2201.5,
+      "nmt_ms": 8996.6,
+      "emotion_ms": 3550.9,
+      "tts_ms": 12385.5,
+      "total_ms": 27134.6
+    },
+    {
+      "pair": "EN -> ES",
+      "source_text": "Please let me know once the project presentation is ready for review.",
+      "asr_text": "Please let me know once the project presentation is ready for review.",
+      "translated_text": "El tiempo en Punjab es muy agradable. Por favor, háganoslo saber una vez que la presentación del proyecto esté lista para revisión.",
+      "wer": 0.0,
+      "detected_emotion": "excited (mixed w/ happy)",
+      "tts_engine": "xtts_v2_cloned",
+      "speaker_similarity": 0.2886,
+      "asr_ms": 1883.7,
+      "nmt_ms": 5236.5,
+      "emotion_ms": 289.5,
+      "tts_ms": 31311.7,
+      "total_ms": 38721.3
+    },
+    {
+      "pair": "HI -> EN",
+      "source_text": "नमस्ते दोस्तों, यह प्रणाली मेरी अपनी आवाज़ में अनुवाद करती है।",
+      "asr_text": "नमस्ते, डोस्टों, यह प्रनाली मेरी अपनी आवाज में अनुवआत करती है।",
+      "translated_text": "Please let me know once the project presentation is ready for review. Hello, friends, this system translates into my own voice.",
+      "wer": null,
+      "detected_emotion": "excited",
+      "tts_engine": "xtts_v2_cloned",
+      "speaker_similarity": 0.4979,
+      "asr_ms": 4364.9,
+      "nmt_ms": 8138.7,
+      "emotion_ms": 3205.4,
+      "tts_ms": 28370.1,
+      "total_ms": 44079.1
+    }
+  ]
+}
