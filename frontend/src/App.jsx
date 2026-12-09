@@ -151,15 +151,130 @@ export default function App() {
     if (res.live_status) setLiveStatus((prev) => ({ ...prev, ...res.live_status }));
   };
 
+  const liveStreamRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const processorRef = useRef(null);
+
+  const encodeWav16k = (float32Samples, sampleRate) => {
+    const ratio = sampleRate / 16000;
+    const outLen = Math.floor(float32Samples.length / ratio);
+    const pcm16 = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const s = Math.max(-1, Math.min(1, float32Samples[Math.floor(i * ratio)]));
+      pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    const buf = new ArrayBuffer(44 + pcm16.length * 2);
+    const view = new DataView(buf);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + pcm16.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, 16000, true);
+    view.setUint32(28, 32000, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, pcm16.length * 2, true);
+    new Int16Array(buf, 44).set(pcm16);
+    let bin = "";
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  };
+
   const handleStartLive = async () => {
-    await syncLiveConfig();
-    const res = await fetch(`${API_BASE}/live/start`, { method: "POST" }).then((r) => r.json());
-    if (res.live_status) setLiveStatus((prev) => ({ ...prev, ...res.live_status }));
+    try {
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+        wsRef.current = new WebSocket(WS_URL);
+        wsRef.current.onmessage = (event) => {
+          const data = JSON.parse(event.data);
+          if (data.type === "translation_turn") {
+            setLiveTurns((prev) => [data, ...prev].slice(0, 30));
+            setLiveStatus((prev) => ({
+              ...prev,
+              current_emotion: data.emotion,
+              last_latency_ms: data.latency?.total_ms || 0,
+              audio_status: "listening",
+            }));
+            if (data.audio_base64) playBase64Audio(data.audio_base64);
+          } else if (data.type === "error") {
+            console.error("Live translation error:", data.message);
+            setLiveStatus((prev) => ({ ...prev, audio_status: "listening" }));
+          }
+        };
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      liveStreamRef.current = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+
+      let speechBuffer = [];
+      let isSpeaking = false;
+      let silenceFrames = 0;
+
+      processor.onaudioprocess = (e) => {
+        const input = e.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+        const rms = Math.sqrt(sum / input.length);
+        setVadProb(Math.min(1, rms * 12));
+
+        if (rms > 0.015) {
+          isSpeaking = true;
+          silenceFrames = 0;
+          speechBuffer.push(new Float32Array(input));
+          setLiveStatus((prev) => ({ ...prev, running: true, audio_status: "speaking" }));
+        } else if (isSpeaking) {
+          speechBuffer.push(new Float32Array(input));
+          silenceFrames += 1;
+          if (silenceFrames >= 8 && speechBuffer.length >= 6) {
+            const totalLen = speechBuffer.reduce((acc, a) => acc + a.length, 0);
+            const merged = new Float32Array(totalLen);
+            let offset = 0;
+            for (const chunk of speechBuffer) { merged.set(chunk, offset); offset += chunk.length; }
+            speechBuffer = [];
+            isSpeaking = false;
+            silenceFrames = 0;
+
+            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+              setLiveStatus((prev) => ({ ...prev, audio_status: "translating" }));
+              const wavB64 = encodeWav16k(merged, ctx.sampleRate);
+              wsRef.current.send(JSON.stringify({
+                type: "browser_audio",
+                audio_base64: wavB64,
+                source_lang: sourceLang,
+                target_lang: targetLang,
+                voice_mode: voiceMode,
+                profile_id: selectedProfileId,
+              }));
+            }
+          }
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(ctx.destination);
+      setLiveStatus((prev) => ({ ...prev, running: true, audio_status: "listening" }));
+    } catch (err) {
+      alert("Microphone or Backend Connection Error: " + err.message + "\n\nVerify VITE_BACKEND_URL is set in Vercel Production Environment Variables.");
+    }
   };
 
   const handleStopLive = async () => {
-    const res = await fetch(`${API_BASE}/live/stop`, { method: "POST" }).then((r) => r.json());
-    if (res.live_status) setLiveStatus((prev) => ({ ...prev, ...res.live_status }));
+    processorRef.current?.disconnect();
+    audioCtxRef.current?.close();
+    liveStreamRef.current?.getTracks().forEach((t) => t.stop());
+    setVadProb(0);
+    setLiveStatus((prev) => ({ ...prev, running: false, audio_status: "idle" }));
   };
 
   const playBase64Audio = (b64) => {

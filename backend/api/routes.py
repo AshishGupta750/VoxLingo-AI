@@ -1,3 +1,5 @@
+import base64
+import io
 import asyncio
 import json
 from pathlib import Path
@@ -285,23 +287,79 @@ def serve_output_file(filename: str):
 
 
 @router.websocket("/ws/live")
-async def live_translation_websocket(websocket: WebSocket):
-    await websocket.accept()
-    active_websockets.add(websocket)
-    if pipeline:
-        await websocket.send_text(json.dumps({"type": "status", **pipeline.latest_status}))
+async def websocket_live_endpoint(websocket: WebSocket):
+    await pipeline.register_ws(websocket)
     try:
         while True:
-            raw = await websocket.receive_text()
-            cmd = json.loads(raw)
-            action = cmd.get("action")
-            if action == "start" and pipeline:
-                pipeline.start()
-            elif action == "stop" and pipeline:
-                pipeline.stop()
-            elif action == "interrupt" and pipeline:
-                pipeline.interrupt_playback()
-            elif action == "configure" and pipeline:
-                pipeline.configure(**cmd.get("params", {}))
+            raw_text = await websocket.receive_text()
+            if raw_text == "ping":
+                await websocket.send_json({"type": "pong"})
+                continue
+
+            try:
+                msg = __import__("json").loads(raw_text)
+            except Exception:
+                continue
+
+            if msg.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif msg.get("type") == "browser_audio":
+                try:
+                    import librosa
+                    import numpy as np
+                    import soundfile as sf
+
+                    raw_bytes = base64.b64decode(msg.get("audio_base64", ""))
+                    if len(raw_bytes) > 500:
+                        audio_np, sr_in = sf.read(io.BytesIO(raw_bytes), dtype="float32")
+                        if audio_np.ndim > 1:
+                            audio_np = np.mean(audio_np, axis=1)
+                        if sr_in != 16000:
+                            audio_np = librosa.resample(audio_np, orig_sr=sr_in, target_sr=16000)
+
+                        src_l = msg.get("source_lang") or pipeline.source_lang
+                        tgt_l = msg.get("target_lang") or pipeline.target_lang
+                        v_mode = msg.get("voice_mode") or pipeline.voice_mode
+                        prof_id = msg.get("profile_id") or pipeline.active_profile_id
+
+                        t0 = __import__("time").perf_counter()
+                        asr_res = pipeline.asr.transcribe(audio_np, source_language=src_l)
+                        if asr_res.text and len(asr_res.text.strip()) > 1:
+                            det_src = asr_res.language or ("en" if src_l == "auto" else src_l)
+                            nmt_res = pipeline.translator.translate(asr_res.text, det_src, tgt_l)
+                            emo_res = pipeline.emotion_detector.detect_emotion(
+                                audio_np, sample_rate=16000, transcript_hint=asr_res.text
+                            )
+                            prof = pipeline.profile_service.get_profile(prof_id) if prof_id else None
+                            tts_res = pipeline.tts.synthesize(
+                                nmt_res.translated_text,
+                                language=tgt_l,
+                                emotion=emo_res.primary_emotion,
+                                voice_profile=prof,
+                                reference_audio=audio_np if (v_mode == "cloned" and prof is None) else None,
+                                reference_sr=16000,
+                            )
+                            wav_buf = io.BytesIO()
+                            sf.write(wav_buf, tts_res.audio, tts_res.sample_rate, format="WAV")
+                            out_b64 = base64.b64encode(wav_buf.getvalue()).decode("ascii")
+                            total_ms = round((__import__("time").perf_counter() - t0) * 1000.0, 1)
+
+                            await websocket.send_json({
+                                "type": "translation_turn",
+                                "source_lang": det_src,
+                                "source_lang_name": det_src.upper(),
+                                "target_lang": tgt_l,
+                                "source_text": asr_res.text,
+                                "translated_text": nmt_res.translated_text,
+                                "emotion": emo_res.primary_emotion,
+                                "emotion_confidence": emo_res.confidence,
+                                "acoustics": emo_res.acoustics.__dict__,
+                                "tts_engine": tts_res.engine_used,
+                                "speaker_similarity": round(float(tts_res.speaker_similarity or 0.0), 4),
+                                "audio_base64": out_b64,
+                                "latency": {"total_ms": total_ms},
+                            })
+                except Exception as ws_audio_exc:
+                    await websocket.send_json({"type": "error", "message": str(ws_audio_exc)})
     except WebSocketDisconnect:
-        active_websockets.discard(websocket)
+        pipeline.unregister_ws(websocket)
