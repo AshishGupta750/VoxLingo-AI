@@ -16,8 +16,8 @@ import {
   Volume2,
 } from "lucide-react";
 
-const API_BASE = "http://127.0.0.1:8000/api";
-const WS_URL = "ws://127.0.0.1:8000/api/ws/live";
+const API_BASE = "/api";
+const WS_URL = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/api/ws/live`;
 
 const LANGUAGES = [
   { code: "auto", name: "Auto-Detect Spoken Language" },
@@ -277,7 +277,7 @@ export default function App() {
       form.append("emotion", "happy");
       const res = await fetch(`${API_BASE}/voice-profiles/${pid}/preview`, { method: "POST", body: form }).then((r) => r.json());
       if (res.preview_url) {
-        const audio = new Audio(`http://127.0.0.1:8000${res.preview_url}`);
+        const audio = new Audio(`${res.preview_url}`);
         audio.play();
       }
     } finally {
@@ -606,7 +606,7 @@ export default function App() {
                       Mean A/V Sync Offset: {dubReport.avg_av_sync_error_ms} ms • Completed in {dubReport.processing_time_sec}s
                     </p>
                   </div>
-                  <a className="btn btn-primary" href={`http://127.0.0.1:8000${dubReport.download_url}`} download>
+                  <a className="btn btn-primary" href={`${dubReport.download_url}`} download>
                     <Download size={15} /> Download Dubbed MP4
                   </a>
                 </div>
@@ -631,7 +631,7 @@ export default function App() {
                 )}
 
                 {dubReport.download_url.endsWith(".mp4") && (
-                  <video controls src={`http://127.0.0.1:8000${dubReport.download_url}`} style={{ width: "100%", maxHeight: "400px", borderRadius: "10px", marginBottom: "1.25rem", background: "#000" }} />
+                  <video controls src={`${dubReport.download_url}`} style={{ width: "100%", maxHeight: "400px", borderRadius: "10px", marginBottom: "1.25rem", background: "#000" }} />
                 )}
 
                 <table className="table">
